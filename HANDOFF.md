@@ -1,5 +1,11 @@
 # HANDOFF — THE CHEESE SWEATS (three.js spelunking game)
 
+> **STATUS: COMPLETE (2026-12-10).** Game built, headless-tested, pushed to
+> https://github.com/GiantPandas/the-cheese-sweats and live at
+> https://giantpandas.github.io/the-cheese-sweats/ (verified booting in headless
+> Chrome with the song embedded, zero errors). Everything below is historical
+> context for future edits — do not redo the completed steps.
+
 Read this first, then continue the mission below. Written 2026-12-10 after several
 client-glitch restarts. Everything is on disk. **No git repo exists in the project
 dir yet** — the GitHub push + Pages setup is the main remaining deliverable.

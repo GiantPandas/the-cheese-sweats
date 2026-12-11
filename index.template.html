@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE CHEESE SWEATS — a spelunking descent</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧀</text></svg>">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  height: 100%; overflow: hidden; background: #07050d; color: #e8dcc8;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+}
+#app, #app canvas { position: fixed; inset: 0; }
+
+/* ---- overlays & feedback ---- */
+#vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 5;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%);
+}
+#flash {
+  position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255,40,20,0.25), rgba(255,0,0,0.5));
+}
+#flash.on { animation: flashAnim 0.45s ease-out; }
+@keyframes flashAnim { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+#popups { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+.popup {
+  position: absolute; transform: translate(-50%, -50%);
+  font-weight: bold; font-size: 20px; white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+  animation: floatUp 1.1s ease-out forwards;
+}
+.popup.good { color: #ffd24a; }
+.popup.epic { color: #ff9de6; font-size: 24px; }
+.popup.bad { color: #ff5544; }
+.popup.stolen { color: #aaabb8; }
+@keyframes floatUp {
+  0% { opacity: 0; margin-top: 6px; }
+  15% { opacity: 1; }
+  100% { opacity: 0; margin-top: -46px; }
+}
+
+.hidden { display: none !important; }
+
+/* ---- HUD ---- */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+.hudLabel { font-size: 11px; letter-spacing: 2px; color: #b9a88a; }
+.hudBig {
+  font-size: 34px; font-weight: bold; color: #ffd24a;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+}
+.hudMid { font-size: 20px; font-weight: bold; color: #e8dcc8; }
+#hudTopLeft { position: absolute; top: 18px; left: 22px; }
+#combo { color: #ff9de6; font-weight: bold; font-size: 15px; min-height: 18px; }
+#hudTopRight { position: absolute; top: 18px; right: 46px; text-align: right; }
+#muteState {
+  position: fixed; bottom: 14px; right: 18px; z-index: 8;
+  font-size: 18px; opacity: 0.85; pointer-events: none;
+}
+
+#descendRail {
+  position: absolute; right: 22px; top: 12vh; bottom: 12vh; width: 6px;
+  background: rgba(255,255,255,0.08); border-radius: 3px;
+}
+#progressFill {
+  position: absolute; top: 0; left: 0; width: 100%; height: 0%;
+  background: linear-gradient(#ffd24a, #e8890c); border-radius: 3px;
+}
+#progressDot {
+  position: absolute; left: 50%; top: 0%; width: 14px; height: 14px;
+  transform: translate(-50%, -50%); background: #fff; border-radius: 50%;
+  box-shadow: 0 0 10px #ffd24a;
+}
+.tick {
+  position: absolute; left: 50%; width: 4px; height: 4px;
+  transform: translate(-50%, -50%); background: #ffd24a;
+  border-radius: 50%; opacity: 0.9;
+}
+.tick.eaten, .tick.stolen { opacity: 0.15; }
+.tick.stolen { background: #ff5544; }
+
+#sweatWrap {
+  position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+  width: min(420px, 60vw); text-align: center;
+}
+#sweatLabel { font-size: 12px; letter-spacing: 3px; color: #b9a88a; margin-bottom: 6px; }
+#sweatMult { color: #ffd24a; font-weight: bold; font-size: 15px; }
+#sweatBar {
+  height: 14px; background: rgba(255,255,255,0.08); border-radius: 7px;
+  overflow: hidden; border: 1px solid rgba(255,210,74,0.25);
+}
+#sweatFill {
+  height: 100%; width: 0%; border-radius: 7px;
+  background: linear-gradient(90deg, #ffe28a, #ffb020, #ff7b1c);
+  transition: width 0.25s ease;
+}
+#sweatWrap.max #sweatFill { animation: rainbow 1s linear infinite; }
+#sweatWrap.max #sweatLabel { color: #ff9de6; }
+@keyframes rainbow { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
+
+#lyric {
+  position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%);
+  font-style: italic; font-size: 20px; color: #d8c9a8;
+  text-shadow: 0 2px 12px #000; white-space: nowrap;
+  opacity: 0; transition: opacity 1.2s ease;
+}
+#lyric.show { opacity: 1; }
+#hint {
+  position: absolute; bottom: 16px; left: 22px;
+  font-size: 12px; color: #9a8c74; transition: opacity 2s;
+}
+#hint.fade { opacity: 0; }
+
+/* ---- screens ---- */
+.overlay {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(10,7,20,0.55), rgba(4,2,8,0.88));
+  backdrop-filter: blur(3px);
+}
+.panel {
+  max-width: 660px; width: calc(100vw - 48px); padding: 38px 44px; text-align: center;
+  background: linear-gradient(160deg, rgba(30,22,14,0.92), rgba(16,10,20,0.94));
+  border: 1px solid rgba(255,210,74,0.25); border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.06);
+  max-height: 92vh; overflow-y: auto;
+}
+.panel.slim { max-width: 430px; }
+h1 {
+  font-size: 44px; letter-spacing: 3px; color: #ffd24a; margin-bottom: 6px;
+  text-shadow: 0 0 24px rgba(255,178,32,0.55), 0 3px 0 #7a4a00;
+}
+h1.gold { animation: glowPulse 2s ease-in-out infinite; }
+@keyframes glowPulse {
+  0%, 100% { text-shadow: 0 0 24px rgba(255,178,32,0.55), 0 3px 0 #7a4a00; }
+  50% { text-shadow: 0 0 44px rgba(255,178,32,0.9), 0 3px 0 #7a4a00; }
+}
+h2 { color: #ffd24a; margin-bottom: 8px; }
+.subtitle { color: #b9a88a; letter-spacing: 2px; font-size: 14px; margin-bottom: 18px; }
+.epigraph {
+  font-style: italic; color: #d8c9a8; font-size: 15px; line-height: 1.5;
+  border-left: 3px solid #ffd24a; padding: 8px 14px;
+  margin: 0 auto 18px; text-align: left; display: inline-block;
+}
+.story { color: #cbbfa8; font-size: 14.5px; line-height: 1.55; margin-bottom: 20px; }
+.controls {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px;
+  text-align: left; font-size: 13.5px; color: #b9a88a;
+  margin: 0 auto 20px; max-width: 430px;
+}
+.controls b { color: #ffd24a; }
+#bestScore, #endBest { color: #9a8c74; font-size: 13px; margin-bottom: 16px; }
+
+button {
+  pointer-events: auto; cursor: pointer; font-family: inherit;
+  font-size: 19px; font-weight: bold; letter-spacing: 2px; color: #241a05;
+  background: linear-gradient(180deg, #ffe28a, #ffb020);
+  border: none; border-radius: 12px; padding: 14px 34px;
+  box-shadow: 0 6px 24px rgba(255,176,32,0.4), inset 0 1px 0 rgba(255,255,255,0.5);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+button:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 10px 32px rgba(255,176,32,0.55);
+}
+#btnDescend { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 6px 24px rgba(255,176,32,0.4); }
+  50% { box-shadow: 0 6px 40px rgba(255,176,32,0.75); }
+}
+.footnote { margin-top: 14px; color: #8a7c64; font-size: 12px; }
+
+/* ---- end screen tally ---- */
+#tally { text-align: left; margin: 18px 0; }
+.tallyRow {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 9px 4px; border-bottom: 1px dashed rgba(255,210,74,0.18);
+  font-size: 15px; opacity: 0; animation: rowIn 0.5s ease forwards;
+}
+.tallyRow:nth-child(1) { animation-delay: 0.3s; }
+.tallyRow:nth-child(2) { animation-delay: 0.9s; }
+.tallyRow:nth-child(3) { animation-delay: 1.5s; }
+.tallyRow:nth-child(4) { animation-delay: 2.1s; }
+.tallyRow i { color: #8a7c64; font-style: normal; font-size: 12px; margin-left: 6px; }
+.tallyRow b { color: #ffd24a; }
+@keyframes rowIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+#endTotalWrap { font-size: 15px; letter-spacing: 3px; color: #b9a88a; margin: 14px 0 4px; }
+#endTotal {
+  display: block; font-size: 52px; font-weight: bold; color: #ffd24a;
+  text-shadow: 0 0 30px rgba(255,178,32,0.6);
+}
+
+#fatal {
+  position: fixed; inset: 0; z-index: 20; background: #07050d;
+  display: flex; align-items: center; justify-content: center;
+}
+#fatalMsg { color: #cbbfa8; margin-bottom: 10px; font-size: 14px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="popups"></div>
+<div id="muteState">🔊</div>
+
+<div id="hud" class="hidden">
+  <div id="hudTopLeft">
+    <div class="hudLabel">SCORE</div>
+    <div id="score" class="hudBig">0</div>
+    <div id="combo"></div>
+  </div>
+  <div id="hudTopRight">
+    <div class="hudLabel">DEPTH</div>
+    <div id="depth" class="hudBig">−0 m</div>
+    <div class="hudLabel">CHEESE</div>
+    <div id="cheeseCount" class="hudMid">0 / 46</div>
+  </div>
+  <div id="descendRail">
+    <div id="progressFill"></div>
+    <div id="cheeseTicks"></div>
+    <div id="progressDot"></div>
+  </div>
+  <div id="sweatWrap">
+    <div id="sweatLabel">CHEESE SWEATS <span id="sweatMult">x1</span></div>
+    <div id="sweatBar"><div id="sweatFill"></div></div>
+  </div>
+  <div id="lyric"></div>
+  <div id="hint">WASD move · SHIFT sprint · SPACE jump · mouse look · M mute</div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="panel">
+    <h1>THE CHEESE SWEATS</h1>
+    <div class="subtitle">A SPELUNKING DESCENT · IN THE CHEESE CAVERNS</div>
+    <div class="epigraph">
+      "There goes my dog again / Chasin' the depths / Now I'm in a cave /
+      And I got the cheese sweats…"
+    </div>
+    <div class="story">
+      Your dog Cheddar bolted down into the caverns ahead of you. Follow the tunnel
+      to the bottom and eat every wedge of swiss cheese you find — but watch out:
+      bats dive-bomb you and rats steal your cheese. The more you eat, the more you
+      <b>sweat</b>… and the sweats multiply your score. At the bottom waits a mountain
+      of cheese and one very good dog.
+    </div>
+    <div class="controls">
+      <div><b>WASD / arrows</b> — move</div>
+      <div><b>Mouse</b> — look around</div>
+      <div><b>Shift</b> — sprint</div>
+      <div><b>Space</b> — jump</div>
+      <div><b>M</b> — mute</div>
+      <div><b>Goal</b> — highest score</div>
+    </div>
+    <div id="bestScore"></div>
+    <button id="btnDescend">⛏️ DESCEND</button>
+    <div class="footnote">🎧 headphones recommended — plays your instrumental track</div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="panel slim">
+    <h2>PAUSED</h2>
+    <div class="subtitle">the cave waits…</div>
+    <button id="btnResume">KEEP DESCENDING</button>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="panel">
+    <h1 class="gold">YOU REACHED THE BOTTOM!</h1>
+    <div class="subtitle">🐕 Cheddar waited for you down here. Good dog.</div>
+    <div id="tally"></div>
+    <div id="endTotalWrap">TOTAL <span id="endTotal">0</span></div>
+    <div id="endBest"></div>
+    <button id="btnAgain">🧀 PLAY AGAIN</button>
+    <div class="footnote">press Enter</div>
+  </div>
+</div>
+
+<div id="fatal" style="display:none">
+  <div class="panel slim">
+    <h2>Hmm. The lights went out.</h2>
+    <div id="fatalMsg"></div>
+    <div class="footnote">This game loads three.js from a CDN — check your internet connection and reload.</div>
+  </div>
+</div>
+
+<script>
+  window.__bootTimer = setTimeout(() => {
+    if (!window.__CS) {
+      document.getElementById('fatal').style.display = 'flex';
+      document.getElementById('fatalMsg').textContent =
+        'Could not load three.js from the CDN. Check your internet connection and reload.';
+    }
+  }, 12000);
+</script>
+<script src="songData.js"></script>
+<script src="audio.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

@@ -95,7 +95,7 @@ function updateBats(dt) {
         CheeseAudio.batSqueak();
         b.squeakT = rand(4, 9);
       }
-      if (distChest < 13 && b.cooldown <= 0 && Math.random() < dt * 1.6) {
+      if (distChest < 13 && b.cooldown <= 0 && Math.random() < dt * 1.2) {
         b.state = 'dive';
         b.timer = 0;
         if (Math.random() < 0.7 && window.CheeseAudio) CheeseAudio.batSqueak();
@@ -144,6 +144,29 @@ function updateBats(dt) {
 }
 
 const RAT_SPEED = 5.2;
+
+/* A melee swipe: knock every bat within `range` of the player's chest
+   away and upward, and give them a cooldown so they can't immediately
+   re-dive. Returns how many bats were swatted. */
+function swatBats(range) {
+  _bchest.copy(rig.group.position);
+  _bchest.y += 0.95;
+  let hit = 0;
+  for (const b of bats) {
+    const d = b.group.position.distanceTo(_bchest);
+    if (d < range && d > 0.001) {
+      _baway.copy(b.group.position).sub(_bchest);
+      if (_baway.lengthSq() > 0.0001) _baway.normalize();
+      b.state = 'retreat';
+      b.timer = 0;
+      b.cooldown = Math.max(b.cooldown, 3.0);
+      b.vel.copy(_baway).multiplyScalar(14);
+      b.vel.y = Math.max(b.vel.y, 4);
+      hit++;
+    }
+  }
+  return hit;
+}
 
 function scuttle(r, dt, faceAway) {
   r.body.position.y = 0.2 + Math.abs(Math.sin(r.bobPh * 22)) * 0.045;

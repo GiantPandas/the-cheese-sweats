@@ -29,8 +29,12 @@ python -m http.server 8000
 | Mouse | look around (click to capture the pointer) |
 | Shift | sprint |
 | Space | jump |
+| LMB / F | swat bats away |
 | M | mute |
 | Enter | play again (on the end screen) |
+
+There's a **volume slider** on the title menu — it controls all game audio (SFX,
+ambience, and the song) and is remembered between sessions. **M** toggles mute in-game.
 
 ## 🏆 Scoring
 
@@ -39,7 +43,7 @@ python -m http.server 8000
   (x1 → x6). But too much cheese slows you down a little…
 - **Combos** — eat wedges in quick succession for a rising pickup jingle
 - **Rats** — nibble you (−75) and *steal* uncollected wedges
-- **Bats** — dive-bomb you (−50)
+- **Bats** — dive-bomb you (−50); **swat** them (LMB/F) to knock them off before they connect
 - **Reaching the bottom** — +2500 depth bonus, +1000 for Cheddar's joy,
   +300 per point of your peak sweat multiplier
 - High score is saved in your browser (localStorage)

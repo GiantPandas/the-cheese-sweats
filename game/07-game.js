@@ -233,6 +233,7 @@ function resetGame() {
   player.t = 0.012; player.lat = 0; player.jumpY = 0; player.vy = 0;
   player.grounded = true; player.yaw = 0; player.pitch = 0.14;
   player.stun = 0; player.invuln = 0; player.walkPhase = 0; player.moveAmount = 0;
+  swatCooldown = 0; swatAnimT = 0;
 
   for (const c of cheeses) {
     c.collected = false;
@@ -361,6 +362,27 @@ function boot() {
   $('btnResume').addEventListener('click', resumeGame);
   $('btnAgain').addEventListener('click', resetGame);
 
+  // volume slider on the title menu (persisted in localStorage)
+  const volSlider = $('volume');
+  const volPct = $('volumePct');
+  function applyVolumeUI(v01, persist) {
+    const pct = Math.round(v01 * 100);
+    volPct.textContent = pct + '%';
+    volSlider.style.setProperty('--fill', pct + '%');
+    if (window.CheeseAudio) CheeseAudio.setVolume(v01);
+    if (persist) {
+      try { localStorage.setItem('cheeseSweatsVol', String(pct)); } catch (e) { /* ignore */ }
+    }
+  }
+  let savedVol = 85;
+  try {
+    const sv = parseInt(localStorage.getItem('cheeseSweatsVol'), 10);
+    if (!isNaN(sv)) savedVol = clamp(sv, 0, 100);
+  } catch (e) { /* ignore */ }
+  volSlider.value = savedVol;
+  applyVolumeUI(savedVol / 100, false);
+  volSlider.addEventListener('input', () => applyVolumeUI(volSlider.value / 100, true));
+
   if (window.__bootTimer) clearTimeout(window.__bootTimer);
 
   // debug hooks (used by the smoke test, harmless in play)
@@ -378,6 +400,19 @@ function boot() {
       snapCamera();
     },
     celebrate() { triggerCelebration(); },
+    swat() { trySwat(); },
+    get bats() { return bats.map((b) => ({ t: +b.t.toFixed(3), state: b.state })); },
+    get volume() { return window.CheeseAudio ? CheeseAudio.getVolume() : -1; },
+    get lat() { return player.lat; },
+    get yaw() { return player.yaw; },
+    get nearestBatDist() {
+      let best = 1e9;
+      for (const b of bats) {
+        const d = b.group.position.distanceTo(rig.group.position);
+        if (d < best) best = d;
+      }
+      return +best.toFixed(2);
+    },
   };
 
   animate();

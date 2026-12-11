@@ -10,6 +10,7 @@ window.CheeseAudio = (function () {
   let echoIn = null;
   let noiseBuf = null;
   let muted = false;
+  let volume = 0.85;
   let songSrc = null;
   let songGain = null;
   const ambience = { started: false, timers: [] };
@@ -28,7 +29,7 @@ window.CheeseAudio = (function () {
       return false;
     }
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.85;
+    master.gain.value = muted ? 0 : volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18;
     comp.ratio.value = 6;
@@ -135,9 +136,15 @@ window.CheeseAudio = (function () {
 
     setMuted(m) {
       muted = m;
-      if (master) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.05);
+      if (master) master.gain.setTargetAtTime(m ? 0 : volume, ctx.currentTime, 0.05);
     },
     isMuted() { return muted; },
+
+    getVolume() { return volume; },
+    setVolume(v) {
+      volume = Math.max(0, Math.min(1, v));
+      if (master) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.05);
+    },
 
     /* ---- SFX ---- */
     munch() {
@@ -163,6 +170,10 @@ window.CheeseAudio = (function () {
     hurt() {
       tone({ type: 'sawtooth', f0: 320, f1: 85, dur: 0.35, gain: 0.28, echo: 0.45 });
       noise({ dur: 0.28, gain: 0.24, f0: 1300, f1: 180, echo: 0.3 });
+    },
+    swat() {
+      noise({ dur: 0.16, gain: 0.32, f0: 1600, f1: 250, echo: 0.25 });
+      tone({ type: 'sine', f0: 340, f1: 110, dur: 0.12, gain: 0.12, echo: 0.2, when: 0.03 });
     },
     batSqueak() {
       const n = 2 + ((Math.random() * 2) | 0);

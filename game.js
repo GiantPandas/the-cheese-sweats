@@ -1075,7 +1075,7 @@ function updateBats(dt) {
         CheeseAudio.batSqueak();
         b.squeakT = rand(4, 9);
       }
-      if (distChest < 13 && b.cooldown <= 0 && Math.random() < dt * 1.6) {
+      if (distChest < 13 && b.cooldown <= 0 && Math.random() < dt * 1.2) {
         b.state = 'dive';
         b.timer = 0;
         if (Math.random() < 0.7 && window.CheeseAudio) CheeseAudio.batSqueak();
@@ -1124,6 +1124,29 @@ function updateBats(dt) {
 }
 
 const RAT_SPEED = 5.2;
+
+/* A melee swipe: knock every bat within `range` of the player's chest
+   away and upward, and give them a cooldown so they can't immediately
+   re-dive. Returns how many bats were swatted. */
+function swatBats(range) {
+  _bchest.copy(rig.group.position);
+  _bchest.y += 0.95;
+  let hit = 0;
+  for (const b of bats) {
+    const d = b.group.position.distanceTo(_bchest);
+    if (d < range && d > 0.001) {
+      _baway.copy(b.group.position).sub(_bchest);
+      if (_baway.lengthSq() > 0.0001) _baway.normalize();
+      b.state = 'retreat';
+      b.timer = 0;
+      b.cooldown = Math.max(b.cooldown, 3.0);
+      b.vel.copy(_baway).multiplyScalar(14);
+      b.vel.y = Math.max(b.vel.y, 4);
+      hit++;
+    }
+  }
+  return hit;
+}
 
 function scuttle(r, dt, faceAway) {
   r.body.position.y = 0.2 + Math.abs(Math.sin(r.bobPh * 22)) * 0.045;
@@ -1234,6 +1257,10 @@ const player = {
 };
 let locked = false;
 let orbitYaw = 0;
+let swatCooldown = 0;
+let swatAnimT = 0;
+const SWAT_DUR = 0.3;
+const SWAT_RANGE = 4.5;
 
 const _ppos = new THREE.Vector3();
 const _chest = new THREE.Vector3();
@@ -1277,13 +1304,17 @@ function initInput() {
     keys[e.code] = true;
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyM') toggleMute();
+    if (e.code === 'KeyF') trySwat();
     if (e.code === 'Enter' && state === 'ended') resetGame();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-  renderer.domElement.addEventListener('click', () => {
-    if (state === 'playing' && !locked) lockPointer();
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (state !== 'playing') return;
+    if (!locked) { lockPointer(); return; }
+    if (e.button === 0) trySwat();
   });
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === renderer.domElement;
@@ -1301,9 +1332,27 @@ function initInput() {
   });
 }
 
+function trySwat() {
+  if (state !== 'playing' || player.stun > 0) return;
+  if (swatCooldown > 0) return;
+  swatCooldown = 0.55;
+  swatAnimT = SWAT_DUR;
+  const hit = swatBats(SWAT_RANGE);
+  if (window.CheeseAudio) CheeseAudio.swat();
+  if (hit > 0) {
+    _chest.copy(rig.group.position);
+    _chest.y += 1.2;
+    burst.spawn(_chest, 10, {
+      colors: [new THREE.Color(0xffffff), new THREE.Color(0xbfe8ff)],
+      speed: 3.5, up: 1.5, life: 0.5, grav: 6,
+    });
+  }
+}
+
 function updatePlayer(dt) {
   player.stun = Math.max(0, player.stun - dt);
   player.invuln = Math.max(0, player.invuln - dt);
+  swatCooldown = Math.max(0, swatCooldown - dt);
   comboTimer -= dt;
   if (comboTimer <= 0) combo = 0;
 
@@ -1313,7 +1362,8 @@ function updatePlayer(dt) {
   const sprint = !!(keys.ShiftLeft || keys.ShiftRight);
 
   _fwd.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-  _rightH.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  // right = forward × up; (cos,0,-sin) pointed left, which flipped A/D
+  _rightH.set(-Math.cos(player.yaw), 0, Math.sin(player.yaw));
   _wish.set(0, 0, 0).addScaledVector(_fwd, f).addScaledVector(_rightH, s);
   const wishLen = _wish.length();
   if (wishLen > 0.001) _wish.divideScalar(wishLen);
@@ -1378,6 +1428,16 @@ function updatePlayer(dt) {
     rig.legR.rotation.x = 0.35;
     rig.armL.rotation.x = -2.2;
     rig.armR.rotation.x = -2.2;
+  }
+
+  // swat swipe (briefly overrides the arm pose)
+  if (swatAnimT > 0) {
+    swatAnimT -= dt;
+    const p = clamp(1 - swatAnimT / SWAT_DUR, 0, 1);
+    const swipe = Math.sin(p * Math.PI);
+    rig.armR.rotation.x = -1.9 * swipe;
+    rig.armR.rotation.z = -0.5 * swipe;
+    rig.body.rotation.y = 0.35 * swipe;
   }
 
   // footsteps
@@ -1764,6 +1824,7 @@ function resetGame() {
   player.t = 0.012; player.lat = 0; player.jumpY = 0; player.vy = 0;
   player.grounded = true; player.yaw = 0; player.pitch = 0.14;
   player.stun = 0; player.invuln = 0; player.walkPhase = 0; player.moveAmount = 0;
+  swatCooldown = 0; swatAnimT = 0;
 
   for (const c of cheeses) {
     c.collected = false;
@@ -1892,6 +1953,27 @@ function boot() {
   $('btnResume').addEventListener('click', resumeGame);
   $('btnAgain').addEventListener('click', resetGame);
 
+  // volume slider on the title menu (persisted in localStorage)
+  const volSlider = $('volume');
+  const volPct = $('volumePct');
+  function applyVolumeUI(v01, persist) {
+    const pct = Math.round(v01 * 100);
+    volPct.textContent = pct + '%';
+    volSlider.style.setProperty('--fill', pct + '%');
+    if (window.CheeseAudio) CheeseAudio.setVolume(v01);
+    if (persist) {
+      try { localStorage.setItem('cheeseSweatsVol', String(pct)); } catch (e) { /* ignore */ }
+    }
+  }
+  let savedVol = 85;
+  try {
+    const sv = parseInt(localStorage.getItem('cheeseSweatsVol'), 10);
+    if (!isNaN(sv)) savedVol = clamp(sv, 0, 100);
+  } catch (e) { /* ignore */ }
+  volSlider.value = savedVol;
+  applyVolumeUI(savedVol / 100, false);
+  volSlider.addEventListener('input', () => applyVolumeUI(volSlider.value / 100, true));
+
   if (window.__bootTimer) clearTimeout(window.__bootTimer);
 
   // debug hooks (used by the smoke test, harmless in play)
@@ -1909,6 +1991,19 @@ function boot() {
       snapCamera();
     },
     celebrate() { triggerCelebration(); },
+    swat() { trySwat(); },
+    get bats() { return bats.map((b) => ({ t: +b.t.toFixed(3), state: b.state })); },
+    get volume() { return window.CheeseAudio ? CheeseAudio.getVolume() : -1; },
+    get lat() { return player.lat; },
+    get yaw() { return player.yaw; },
+    get nearestBatDist() {
+      let best = 1e9;
+      for (const b of bats) {
+        const d = b.group.position.distanceTo(rig.group.position);
+        if (d < best) best = d;
+      }
+      return +best.toFixed(2);
+    },
   };
 
   animate();

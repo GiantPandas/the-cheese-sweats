@@ -153,6 +153,42 @@ h2 { color: #ffd24a; margin-bottom: 8px; }
 .controls b { color: #ffd24a; }
 #bestScore, #endBest { color: #9a8c74; font-size: 13px; margin-bottom: 16px; }
 
+/* ---- volume slider (title menu) ---- */
+.volRow {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 330px; margin: 0 auto 20px;
+}
+.volRow .volIcon { font-size: 20px; line-height: 1; }
+.volRow .volPct { font-size: 13px; color: #b9a88a; min-width: 44px; text-align: right; }
+#volume {
+  -webkit-appearance: none; appearance: none; pointer-events: auto;
+  flex: 1; height: 6px; border-radius: 3px; cursor: pointer; outline: none;
+  background: rgba(255,255,255,0.12);
+}
+#volume::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #ffb020, #ffe28a) 0 0 / var(--fill, 85%) 100% no-repeat,
+              rgba(255,255,255,0.12);
+}
+#volume::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; margin-top: -5px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: linear-gradient(180deg, #ffe28a, #ffb020);
+  box-shadow: 0 2px 8px rgba(255,176,32,0.55);
+}
+#volume::-moz-range-track {
+  height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12);
+}
+#volume::-moz-range-progress {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #ffb020, #ffe28a);
+}
+#volume::-moz-range-thumb {
+  width: 16px; height: 16px; border: none; border-radius: 50%;
+  background: linear-gradient(180deg, #ffe28a, #ffb020);
+  box-shadow: 0 2px 8px rgba(255,176,32,0.55);
+}
+
 button {
   pointer-events: auto; cursor: pointer; font-family: inherit;
   font-size: 19px; font-weight: bold; letter-spacing: 2px; color: #241a05;
@@ -239,7 +275,7 @@ button:hover {
     <div id="sweatBar"><div id="sweatFill"></div></div>
   </div>
   <div id="lyric"></div>
-  <div id="hint">WASD move · SHIFT sprint · SPACE jump · mouse look · M mute</div>
+  <div id="hint">WASD move · SHIFT sprint · SPACE jump · LMB/F swat · M mute</div>
 </div>
 
 <div id="title" class="overlay">
@@ -262,8 +298,14 @@ button:hover {
       <div><b>Mouse</b> — look around</div>
       <div><b>Shift</b> — sprint</div>
       <div><b>Space</b> — jump</div>
+      <div><b>LMB / F</b> — swat bats</div>
       <div><b>M</b> — mute</div>
       <div><b>Goal</b> — highest score</div>
+    </div>
+    <div class="volRow">
+      <span class="volIcon">🔊</span>
+      <input type="range" id="volume" min="0" max="100" value="85" step="1" aria-label="Volume">
+      <span id="volumePct" class="volPct">85%</span>
     </div>
     <div id="bestScore"></div>
     <button id="btnDescend">⛏️ DESCEND</button>

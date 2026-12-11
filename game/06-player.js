@@ -9,6 +9,10 @@ const player = {
 };
 let locked = false;
 let orbitYaw = 0;
+let swatCooldown = 0;
+let swatAnimT = 0;
+const SWAT_DUR = 0.3;
+const SWAT_RANGE = 4.5;
 
 const _ppos = new THREE.Vector3();
 const _chest = new THREE.Vector3();
@@ -52,13 +56,17 @@ function initInput() {
     keys[e.code] = true;
     if (e.code === 'Space') e.preventDefault();
     if (e.code === 'KeyM') toggleMute();
+    if (e.code === 'KeyF') trySwat();
     if (e.code === 'Enter' && state === 'ended') resetGame();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-  renderer.domElement.addEventListener('click', () => {
-    if (state === 'playing' && !locked) lockPointer();
+  renderer.domElement.addEventListener('mousedown', (e) => {
+    if (state !== 'playing') return;
+    if (!locked) { lockPointer(); return; }
+    if (e.button === 0) trySwat();
   });
+  renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === renderer.domElement;
@@ -76,9 +84,27 @@ function initInput() {
   });
 }
 
+function trySwat() {
+  if (state !== 'playing' || player.stun > 0) return;
+  if (swatCooldown > 0) return;
+  swatCooldown = 0.55;
+  swatAnimT = SWAT_DUR;
+  const hit = swatBats(SWAT_RANGE);
+  if (window.CheeseAudio) CheeseAudio.swat();
+  if (hit > 0) {
+    _chest.copy(rig.group.position);
+    _chest.y += 1.2;
+    burst.spawn(_chest, 10, {
+      colors: [new THREE.Color(0xffffff), new THREE.Color(0xbfe8ff)],
+      speed: 3.5, up: 1.5, life: 0.5, grav: 6,
+    });
+  }
+}
+
 function updatePlayer(dt) {
   player.stun = Math.max(0, player.stun - dt);
   player.invuln = Math.max(0, player.invuln - dt);
+  swatCooldown = Math.max(0, swatCooldown - dt);
   comboTimer -= dt;
   if (comboTimer <= 0) combo = 0;
 
@@ -88,7 +114,8 @@ function updatePlayer(dt) {
   const sprint = !!(keys.ShiftLeft || keys.ShiftRight);
 
   _fwd.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-  _rightH.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+  // right = forward × up; (cos,0,-sin) pointed left, which flipped A/D
+  _rightH.set(-Math.cos(player.yaw), 0, Math.sin(player.yaw));
   _wish.set(0, 0, 0).addScaledVector(_fwd, f).addScaledVector(_rightH, s);
   const wishLen = _wish.length();
   if (wishLen > 0.001) _wish.divideScalar(wishLen);
@@ -153,6 +180,16 @@ function updatePlayer(dt) {
     rig.legR.rotation.x = 0.35;
     rig.armL.rotation.x = -2.2;
     rig.armR.rotation.x = -2.2;
+  }
+
+  // swat swipe (briefly overrides the arm pose)
+  if (swatAnimT > 0) {
+    swatAnimT -= dt;
+    const p = clamp(1 - swatAnimT / SWAT_DUR, 0, 1);
+    const swipe = Math.sin(p * Math.PI);
+    rig.armR.rotation.x = -1.9 * swipe;
+    rig.armR.rotation.z = -0.5 * swipe;
+    rig.body.rotation.y = 0.35 * swipe;
   }
 
   // footsteps
